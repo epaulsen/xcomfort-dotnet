@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace XComfortDotNet;
 
-public enum ClimateCommandKind { Mode, Temperature, Preset }
+public enum ClimateCommandKind { Mode, Temperature, Preset, Automatic }
 
 public sealed record ClimateCommand(ClimateCommandKind Kind, string Value)
 {
@@ -19,6 +19,13 @@ public sealed record ClimateCommand(ClimateCommandKind Kind, string Value)
         }
         if (room.Preset is not (1 or 2 or 3) || room.HeatingState is not (0 or 1 or 2))
             throw new InvalidOperationException("Heating preset and state must be known before changing settings.");
+        if (Kind == ClimateCommandKind.Automatic)
+        {
+            var state = Value switch { "ON" => 1, "OFF" => 2, _ => throw new ArgumentException("Unsupported automatic mode.") };
+            if (room.HeatingState == 0)
+                throw new InvalidOperationException("Heating must be on before changing automatic mode.");
+            return state == room.HeatingState ? [] : [new(room.RoomId, state, false, room.Preset)];
+        }
         if (Kind == ClimateCommandKind.Temperature)
         {
             if (!double.TryParse(Value, System.Globalization.NumberStyles.Float,
@@ -38,9 +45,10 @@ public sealed record ClimateCommand(ClimateCommandKind Kind, string Value)
     }
 }
 
+// The Bridge accepts heating commands when fields follow the app's order.
 public sealed record HeatingPayload(
-    [property: JsonPropertyName("roomId")] int RoomId,
-    [property: JsonPropertyName("state")] int State,
-    [property: JsonPropertyName("confirmed")] bool Confirmed,
-    [property: JsonPropertyName("mode"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Mode = null,
-    [property: JsonPropertyName("setpoint"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Setpoint = null);
+    [property: JsonPropertyName("roomId"), JsonPropertyOrder(1)] int RoomId,
+    [property: JsonPropertyName("state"), JsonPropertyOrder(3)] int State,
+    [property: JsonPropertyName("confirmed"), JsonPropertyOrder(5)] bool Confirmed,
+    [property: JsonPropertyName("mode"), JsonPropertyOrder(2), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Mode = null,
+    [property: JsonPropertyName("setpoint"), JsonPropertyOrder(4), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Setpoint = null);

@@ -289,10 +289,13 @@ internal sealed class LightBridgeService(
                     }
                     var telemetry = _energy.AppendSensors(bridgeId, state.Telemetry);
                     var discoveries = telemetryProtocol.Discoveries(bridgeId, state.Lights, telemetry);
-                    var obsoleteLightPower = force
+                    var obsoletePower = force
                         ? telemetryProtocol.LightPowerRemovalDiscoveries(bridgeId, state.Lights, discoveries)
                         : new Dictionary<string, string>();
-                    await PublishDiscoveriesAsync(discoveryCache, discoveries, obsoleteLightPower, force, stoppingToken);
+                    if (force)
+                        foreach (var (topic, removal) in telemetryProtocol.RoomPowerRemovalDiscoveries(bridgeId, telemetry, discoveries))
+                            obsoletePower[topic] = removal;
+                    await PublishDiscoveriesAsync(discoveryCache, discoveries, obsoletePower, force, stoppingToken);
                     var states = state.Lights
                         .Select(light => (Topic: _protocol.StateTopic(bridgeId, light.DeviceId),
                             Payload: LightMqttProtocol.State(light)))

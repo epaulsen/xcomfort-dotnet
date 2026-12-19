@@ -84,13 +84,17 @@ inventory. Linked thermostat/sensor readings override room measurements.
 
 Climate entities support off/heat, target temperature, and Frost Protection,
 eco, and comfort presets. Preset-specific temperature ranges are enforced.
+Each heating room also has an Automatic heating switch: on selects the heating
+program and off selects manual operation. It is unavailable when heating is
+off or the current mode is unknown, and never turns heating on by itself.
 Commands address verified room IDs only; unknown rooms, unsupported commands,
 invalid values, and retained commands are rejected. Climate state is never
 optimistic. Command sequencing follows the Python integration, including the
 Bridge's `confirmed` flag and manual-mode transition when changing presets.
 
-Measurements include reported temperature, humidity, power, heating demand,
-and valve position. Light actuators do not report measured power and expose
+Measurements include reported temperature, humidity, actuator power, heating
+demand, and valve position. Room-level power and energy duplicates are not
+published. Light actuators do not report measured power and expose
 neither power nor estimated-energy sensors. Diagnostics include device temperature,
 signal quality, RSSI where reported, battery buckets (0/25/50/75/100%), and Bridge identity,
 firmware, address, and remote-access status. Remote-access diagnostics are

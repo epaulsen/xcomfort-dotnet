@@ -207,7 +207,6 @@ public sealed class TelemetryInventory
                     label, deviceClass, unit, "measurement", false, value));
             if (HasRoomTemperature(room)) Add("temperature", "Temperature", readings.Temperature, "temperature", "\u00b0C");
             if (HasRoomHumidity(room)) Add("humidity", "Humidity", readings.Humidity, "humidity", "%");
-            if (room.Has("power")) Add("power", "Power", room.Number("power"), "power", "W");
             if (room.Has("valve")) Add("heating_demand", "Heating demand", room.Number("valve"), null, "%");
         }
         foreach (var (id, component) in _components.OrderBy(pair => pair.Key))

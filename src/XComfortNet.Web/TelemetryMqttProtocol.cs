@@ -73,6 +73,24 @@ internal sealed class TelemetryMqttProtocol(LightMqttProtocol protocol)
                 ["optimistic"] = false,
                 ["retain"] = false
             };
+            group.Components["automatic"] = new Dictionary<string, object?>
+            {
+                ["platform"] = "switch",
+                ["name"] = "Automatic heating",
+                ["unique_id"] = protocol.UniqueId(bridgeId, $"{owner}_automatic"),
+                ["command_topic"] = protocol.ClimateCommandTopic(bridgeId, climate.RoomId, "automatic"),
+                ["state_topic"] = stateTopic,
+                ["value_template"] = Template("automatic"),
+                ["availability"] = new object[]
+                {
+                    new { topic = protocol.ServiceAvailabilityTopic },
+                    new { topic = protocol.BridgeAvailabilityTopic(bridgeId) },
+                    new { topic = stateTopic, value_template = "{{ 'online' if value_json.automatic_available else 'offline' }}" }
+                },
+                ["availability_mode"] = "all",
+                ["optimistic"] = false,
+                ["retain"] = false
+            };
         }
         return groups.ToDictionary(pair => protocol.OwnerDiscoveryTopic(bridgeId, pair.Key),
             pair => protocol.DeviceDiscovery(bridgeId, pair.Key, pair.Value.Name, pair.Value.Model, pair.Value.Components));
@@ -91,6 +109,25 @@ internal sealed class TelemetryMqttProtocol(LightMqttProtocol protocol)
                 foreach (var light in group)
                     foreach (var suffix in new[] { "power", "power_energy" })
                         components[$"device_{light.DeviceId}_{suffix}"] = new JsonObject { ["platform"] = "sensor" };
+                return document.ToJsonString();
+            });
+    }
+
+    public Dictionary<string, string> RoomPowerRemovalDiscoveries(string bridgeId,
+        XComfortTelemetry telemetry, IReadOnlyDictionary<string, string> discoveries)
+    {
+        var owners = telemetry.Climates.Select(room => $"room_{room.RoomId}")
+            .Concat(telemetry.Sensors.Select(sensor => sensor.OwnerId)
+                .Where(owner => owner.StartsWith("room_", StringComparison.Ordinal)))
+            .Distinct();
+        return owners.ToDictionary(
+            owner => protocol.OwnerDiscoveryTopic(bridgeId, owner),
+            owner =>
+            {
+                var document = JsonNode.Parse(discoveries[protocol.OwnerDiscoveryTopic(bridgeId, owner)])!;
+                var components = document["components"]!;
+                foreach (var suffix in new[] { "power", "power_energy" })
+                    components[$"{owner}_{suffix}"] = new JsonObject { ["platform"] = "sensor" };
                 return document.ToJsonString();
             });
     }
@@ -127,7 +164,9 @@ internal sealed class TelemetryMqttProtocol(LightMqttProtocol protocol)
                 setpoint = room.Setpoint,
                 temperature = room.Temperature,
                 humidity = room.Humidity,
-                action = room.Action
+                action = room.Action,
+                automatic = room.HeatingState switch { 1 => "ON", 2 => "OFF", _ => null },
+                automatic_available = room.HeatingState is 1 or 2 && room.Preset is 1 or 2 or 3
             });
         return states;
     }
@@ -142,7 +181,7 @@ internal sealed class TelemetryMqttProtocol(LightMqttProtocol protocol)
             foreach (var (name, kind) in new[]
             {
                 ("mode", ClimateCommandKind.Mode), ("temperature", ClimateCommandKind.Temperature),
-                ("preset", ClimateCommandKind.Preset)
+                ("preset", ClimateCommandKind.Preset), ("automatic", ClimateCommandKind.Automatic)
             })
             {
                 if (topic != protocol.ClimateCommandTopic(bridgeId, room.RoomId, name)) continue;

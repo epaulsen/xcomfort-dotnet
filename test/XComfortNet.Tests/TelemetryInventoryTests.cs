@@ -92,6 +92,20 @@ public class TelemetryInventoryTests
     }
 
     [Fact]
+    public void RoomPowerRemainsAvailableForClimateActionButIsNotPublishedAsSensor()
+    {
+        var inventory = new TelemetryInventory();
+        inventory.Apply(Message(300, """
+            {"devices":[{"deviceId":1,"compId":4,"devType":440,"power":250}],
+             "rooms":[{"roomId":7,"temperatureOnly":false,"state":2,"mode":3,"power":250}],
+             "lastItem":true}
+            """));
+        Assert.Equal("heating", Assert.Single(inventory.Snapshot.Climates).Action);
+        Assert.Equal(250d, Assert.Single(inventory.Snapshot.Sensors, s => s.Key == "device_1_power").Value);
+        Assert.DoesNotContain(inventory.Snapshot.Sensors, s => s.Key == "room_7_power");
+    }
+
+    [Fact]
     public void HeatingDemandInfoUpdatesReplaceOlderDimmvalueUnlessExplicitlyOverridden()
     {
         var inventory = new TelemetryInventory();

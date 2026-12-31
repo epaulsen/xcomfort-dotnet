@@ -261,11 +261,35 @@ public class ClimateMqttTests
         var on = Assert.Single(new ClimateCommand(ClimateCommandKind.Mode, "heat").Build(Room with { HeatingState = 0 }));
         Assert.Equal(new HeatingPayload(7, 2, true), on);
         var temperature = Assert.Single(new ClimateCommand(ClimateCommandKind.Temperature, "22.5").Build(Room));
-        Assert.Equal(new HeatingPayload(7, 2, false, 3, 22.5), temperature);
+        Assert.Equal(new HeatingPayload(7, 2, false, 3, 22.501), temperature);
         using var json = JsonDocument.Parse(JsonSerializer.Serialize(off));
         Assert.False(json.RootElement.TryGetProperty("mode", out _));
         Assert.False(json.RootElement.TryGetProperty("setpoint", out _));
         Assert.Equal(7, json.RootElement.GetProperty("roomId").GetInt32());
+    }
+
+    [Theory]
+    [InlineData("18", 18.001)]
+    [InlineData("22.5", 22.501)]
+    [InlineData("22.256", 22.261)]
+    [InlineData("40", 40.001)]
+    public void TemperatureSetpointUsesAppRoundingAndFractionalOffset(string value, double expected)
+    {
+        var payload = Assert.Single(new ClimateCommand(ClimateCommandKind.Temperature, value).Build(Room));
+        Assert.Equal(expected, payload.Setpoint!.Value, 10);
+        XComfortMessage message = new XComfortMessage<HeatingPayload>(Messages.SET_HEATING_STATE, payload);
+        using var json = JsonDocument.Parse(message.ToUtf8Bytes());
+        Assert.Equal(expected, json.RootElement.GetProperty("payload").GetProperty("setpoint").GetDouble(), 10);
+    }
+
+    [Fact]
+    public void WholeDegreeSetpointIsSentWithFractionalOffset()
+    {
+        var room = Room with { Preset = 1 };
+        var payload = Assert.Single(new ClimateCommand(ClimateCommandKind.Temperature, "8").Build(room));
+        XComfortMessage message = new XComfortMessage<HeatingPayload>(Messages.SET_HEATING_STATE, payload);
+        Assert.Equal("""{"type_int":353,"mc":-1,"payload":{"roomId":7,"mode":1,"state":2,"setpoint":8.001,"confirmed":false}}""",
+            System.Text.Encoding.UTF8.GetString(message.ToUtf8Bytes()));
     }
 
     [Fact]

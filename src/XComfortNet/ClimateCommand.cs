@@ -32,7 +32,9 @@ public sealed record ClimateCommand(ClimateCommandKind Kind, string Value)
                     System.Globalization.CultureInfo.InvariantCulture, out var temperature) ||
                 !double.IsFinite(temperature) || temperature < room.MinTemperature || temperature > room.MaxTemperature)
                 throw new ArgumentOutOfRangeException(nameof(Value), "Temperature is outside the current preset's allowed range.");
-            return [new(room.RoomId, room.HeatingState.Value, false, room.Preset, temperature)];
+            // Match the xComfort app's setpoint encoding.
+            var setpoint = Math.Floor(temperature * 100 + 0.5) / 100 + 0.001;
+            return [new(room.RoomId, room.HeatingState.Value, false, room.Preset, setpoint)];
         }
         if (Kind != ClimateCommandKind.Preset) throw new ArgumentException("Unsupported climate command.");
         var preset = Value switch { "Frost Protection" => 1, "eco" => 2, "comfort" => 3, _ => throw new ArgumentException("Unsupported preset.") };
